@@ -1,173 +1,145 @@
-#include <math.h>
 #include <raylib.h>
-#include <stdlib.h>
 
-// character info
-// character state
-typedef enum { Idle, Moving, COUNT } CharacterState;
+// GLOBAL VARS
+#define WINDOW_WIDTH 840
+#define WINDOW_HEIGHT 520
+#define FRAME_WIDTH 32
+#define SCALE 2
+#define FRAME_SPEED 10
+#define FPS 60
+
+// generale character info
+// state
+typedef enum { Idle, Moving, STATE_COUNT } CharacterState;
 typedef struct {
-  Image image;
-  Texture2D assest;
-  int frameCount;
-  int framewidth;
-  int frameHeight;
-  float frameSpeed;
+  Texture2D asset;
+  int currentFrame;
+  int frameCounter;
 } Textures;
+// vars
 typedef struct {
-  int speed;
-  Textures *textures;
-  CharacterState state;
-  Vector2 Velocity;
+  Textures textures[STATE_COUNT];
   Rectangle sourceRec;
   Rectangle destinationRec;
-  Vector2 origin;
-  int currentFrame;
-  int effectiveScreenFrame;
+  CharacterState state;
+  CharacterState previousState;
+  int speed;
 } Character;
 
 // game logic
 //
-// characters init
-// 1. ninja frog
-void ninjaFrogInit(Character *ninjaFrog, int windowWidth, int WindowHeight) {
-  // 1. assets vars
-  ninjaFrog->textures = (Textures *)malloc(COUNT * sizeof(Textures));
-  // idle texture
-  ninjaFrog->textures[Idle].image =
-      LoadImage("./assets/second-assets/Free/Main "
-                "Characters/Ninja Frog/Idle (32x32).png");
-  ninjaFrog->textures[Idle].assest =
-      LoadTextureFromImage(ninjaFrog->textures[Idle].image);
-
-  ninjaFrog->textures[Idle].frameCount = 11;
-  ninjaFrog->textures[Idle].framewidth =
-      ninjaFrog->textures[Idle].assest.width / ninjaFrog->textures->frameCount;
-  ninjaFrog->textures[Idle].frameHeight =
-      ninjaFrog->textures[Idle].assest.height;
-
-  ninjaFrog->textures[Idle].frameSpeed = 0;
-
-  // Moving texture
-  ninjaFrog->textures[Moving].image = LoadImage(
-      "./assets/second-assets/Free/Main Characters/Ninja Frog/Run (32x32).png");
-  ninjaFrog->textures[Moving].assest =
-      LoadTextureFromImage(ninjaFrog->textures[Moving].image);
-
-  ninjaFrog->textures[Moving].frameCount = 12;
-  ninjaFrog->textures[Moving].framewidth =
-      ninjaFrog->textures[Moving].assest.width /
-      ninjaFrog->textures[Moving].frameCount;
-  ninjaFrog->textures[Moving].frameHeight =
-      ninjaFrog->textures[Moving].assest.height;
-
-  ninjaFrog->textures[Moving].frameSpeed = 0;
-
-  // 2. character vars
-  ninjaFrog->state = Idle;
-  ninjaFrog->sourceRec =
-      (Rectangle){0, 0, ninjaFrog->textures[ninjaFrog->state].framewidth,
-                  ninjaFrog->textures[ninjaFrog->state].frameHeight};
-  ninjaFrog->destinationRec = (Rectangle){
-      ((float)windowWidth / 2) -
-          ((float)ninjaFrog->textures[ninjaFrog->state].framewidth),
-      ((float)WindowHeight / 2) -
-          ((float)ninjaFrog->textures[ninjaFrog->state].frameHeight),
-      ninjaFrog->textures[ninjaFrog->state].framewidth * 2,
-      ninjaFrog->textures[ninjaFrog->state].frameHeight * 2};
-  ninjaFrog->speed = 100;
-  ninjaFrog->Velocity = (Vector2){0, 0};
-  ninjaFrog->origin = (Vector2){0, 0};
-
-  ninjaFrog->currentFrame = 0;
-  ninjaFrog->effectiveScreenFrame = 1;
+// character init values
+// main character texture
+void mainCharacterInitTex(Character *mainCharacter, char **sprites) {
+  // textures vars
+  for (int i = 0; i < STATE_COUNT; i++) {
+    mainCharacter->textures[i].asset = LoadTexture(sprites[i]);
+    SetTextureFilter(mainCharacter->textures[i].asset, TEXTURE_FILTER_POINT);
+    mainCharacter->textures[i].currentFrame = 0;
+    mainCharacter->textures[i].frameCounter = 0;
+  }
 }
-// main character controls
-void updateControlNinjaFrog(Character *ninjaFrog) {
-  if (IsKeyDown(KEY_D)) {
-    ninjaFrog->state = Moving;
-    if (ninjaFrog->sourceRec.width < 0) {
-      ninjaFrog->sourceRec.width *= -1;
-    }
-    ninjaFrog->destinationRec.x += ninjaFrog->speed * GetFrameTime();
+//  main character stats
+void mainCharacterInit(Character *mainCharacter, char **sprites) {
+  mainCharacterInitTex(mainCharacter, sprites);
+  mainCharacter->state = Idle;
+  mainCharacter->previousState = Idle;
+  mainCharacter->speed = 90;
+
+  mainCharacter->destinationRec = (Rectangle){
+      ((float)WINDOW_WIDTH / 2) - ((float)FRAME_WIDTH / 2),
+      ((float)WINDOW_HEIGHT / 2) -
+          ((float)mainCharacter->textures[mainCharacter->state].asset.height /
+           2),
+      FRAME_WIDTH * SCALE,
+      mainCharacter->textures[mainCharacter->state].asset.height *
+          SCALE}; // to change with actual starting coordinates of the game
+
+  mainCharacter->sourceRec = (Rectangle){
+      0, 0, FRAME_WIDTH,
+      mainCharacter->textures[mainCharacter->state]
+          .asset.height}; // hard coded frame width until further changes
+}
+// main character state update
+void setState(Character *mainCharacter, CharacterState newState) {
+  mainCharacter->state = newState;
+  if (mainCharacter->state != mainCharacter->previousState) {
+    // storing the state
+    mainCharacter->previousState = mainCharacter->state;
+    // updating dimentions to match the state's texture
+    mainCharacter->sourceRec.height =
+        mainCharacter->textures[mainCharacter->state].asset.height;
+    mainCharacter->destinationRec.height =
+        mainCharacter->textures[mainCharacter->state].asset.height * SCALE;
+    // resetting frame pointers
+    mainCharacter->sourceRec.x = 0;
+    mainCharacter->textures[mainCharacter->state].currentFrame = 0;
+    mainCharacter->textures[mainCharacter->state].frameCounter = 0;
+  }
+}
+// main character controlls
+void updateControlsMainChar(Character *mainCharacter) {
+  int direction = IsKeyDown(KEY_D) - IsKeyDown(KEY_A);
+  if (direction) {
+    setState(mainCharacter, Moving);
+    mainCharacter->destinationRec.x +=
+        direction * mainCharacter->speed * GetFrameTime();
+    mainCharacter->sourceRec.width = FRAME_WIDTH * direction;
   } else {
-    if (IsKeyDown(KEY_A)) {
-      ninjaFrog->state = Moving;
-      if (ninjaFrog->sourceRec.width > 0) {
-        ninjaFrog->sourceRec.width *= -1;
-      }
-      ninjaFrog->destinationRec.x -= ninjaFrog->speed * GetFrameTime();
-    } else {
-      ninjaFrog->state = Idle;
-    }
+    setState(mainCharacter, Idle);
   }
 }
 
-// character frame rotation
+// frame rotation
 void frameRotation(Character *character) {
-  // currentFrame and position change
-  CharacterState characterState = character->state;
-  Textures *characterTextures = character->textures;
-  character->textures[characterState].frameSpeed =
-      (float)character->textures[characterState].frameCount / GetFPS();
+  character->textures[character->state].frameCounter++;
+  if (character->textures[character->state].frameCounter >= FPS / FRAME_SPEED) {
+    character->textures[character->state].frameCounter = 0;
+    character->textures[character->state].currentFrame =
+        (character->textures[character->state].currentFrame + 1) %
+        (character->textures[character->state].asset.width / FRAME_WIDTH);
 
-  float newFrameSpeed = (characterTextures[characterState].frameSpeed) *
-                        (character->effectiveScreenFrame);
-
-  character->currentFrame = (int)floor(newFrameSpeed);
-
-  character->sourceRec.x =
-      character->currentFrame * character->textures[characterState].framewidth;
-  character->effectiveScreenFrame++;
-
-  // reset frame animation
-  if (newFrameSpeed > character->textures[characterState].frameCount) {
-    character->effectiveScreenFrame = 1;
-    character->sourceRec.x = 0;
+    character->sourceRec.x =
+        (float)character->textures[character->state].currentFrame * FRAME_WIDTH;
   }
 }
 
-// free all the assets and pointers
-void freepointers(Character *ninjaFrog) {
-  for (int i = 0; i < COUNT; i++) {
-    UnloadTexture(ninjaFrog->textures[i].assest);
-    UnloadImage(ninjaFrog->textures[i].image);
-  }
-  free(ninjaFrog->textures);
-}
-
+// assets freeing
+// TODO : implement the freeing mecanisem
 int main() {
-
-  // init window
-  int windowWidth = 840;
-  int WindowHeight = 520;
-  char windowTitle[] = "Monster Jumper";
-  InitWindow(windowWidth, WindowHeight, windowTitle);
-
-  // setting frame rate
-  SetTargetFPS(60);
-
-  // Character : Ninja Frog
+  // window init
+  InitWindow(WINDOW_WIDTH, WINDOW_HEIGHT, "Monster Jumper");
+  // FPS
+  SetTargetFPS(FPS);
+  // characters
+  // main character : ninja frog
   Character ninjaFrog;
-  ninjaFrogInit(&ninjaFrog, windowWidth, WindowHeight);
+  char *sprites[STATE_COUNT] = {
+      "./assets/second-assets/Free/Main Characters/Ninja "
+      "Frog/Idle (32x32).png",
+      "./assets/second-assets/Free/Main Characters/Ninja Frog/Run (32x32).png"};
 
-  // game loop
+  mainCharacterInit(&ninjaFrog, sprites);
+
   while (!WindowShouldClose()) {
     // logic execution
-    updateControlNinjaFrog(&ninjaFrog);
-    // 1.frame rotation
+    updateControlsMainChar(&ninjaFrog);
     frameRotation(&ninjaFrog);
 
-    // drawing section
+    // drawing
     BeginDrawing();
     ClearBackground(WHITE);
-    // 1. ninja frog
-    DrawTexturePro(ninjaFrog.textures[ninjaFrog.state].assest,
+    DrawTexturePro(ninjaFrog.textures[ninjaFrog.state].asset,
                    ninjaFrog.sourceRec, ninjaFrog.destinationRec,
-                   ninjaFrog.origin, 0, WHITE);
-
+                   (Vector2){0, 0}, 0.0f, WHITE);
     EndDrawing();
   }
+
+  // TODO: Unloading and freeing evrything
+  for (int i = 0; i < STATE_COUNT; i++) {
+    UnloadTexture(ninjaFrog.textures[i].asset);
+  }
+
   CloseWindow();
-  freepointers(&ninjaFrog);
   return 0;
 }
